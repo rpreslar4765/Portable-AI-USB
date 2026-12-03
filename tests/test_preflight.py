@@ -1,6 +1,7 @@
 """Exercise preflight helpers without touching disks or running installers."""
 import pathlib
 import subprocess
+import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "linux/preflight-check.sh"
@@ -10,7 +11,10 @@ HELPERS = SOURCE.split("# HEADER")[0].rsplit("# ================================
 
 class PreflightTests(unittest.TestCase):
     def run_shell(self, code):
-        result = subprocess.run(["bash", "-c", HELPERS + "\n" + code], text=True, capture_output=True)
+        with tempfile.TemporaryDirectory() as temp:
+            harness = pathlib.Path(temp) / "test-helper.sh"
+            harness.write_text(HELPERS + "\n" + code)
+            result = subprocess.run(["bash", str(harness)], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.strip()
 
