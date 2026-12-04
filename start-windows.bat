@@ -9,9 +9,20 @@ echo ===================================================
 :: -------------------------------------------------------
 :: IMPORTANT: All paths must point to USB, not the PC!
 :: -------------------------------------------------------
-
 :: Set Ollama model data path to the USB drive
 set "OLLAMA_MODELS=%~dp0ollama\data"
+set "OLLAMA_EXE=%~dp0ollama\ollama.exe"
+set "APP_EXE=%~dp0anythingllm\AnythingLLM.exe"
+set "APP_DIR=%~dp0anythingllm"
+
+:: Check the UI before starting Ollama so a missing app cannot leave it running.
+if not exist "%APP_EXE%" (
+    echo.
+    echo ERROR: AnythingLLM was not found in 'anythingllm' folder!
+    echo Please run install.bat first to download and extract everything.
+    pause
+    exit /b 1
+)
 
 :: Tell AnythingLLM to store ALL its data on the USB
 :: STORAGE_DIR is the official AnythingLLM portable env var
@@ -89,31 +100,19 @@ if exist "%~dp0models\installed-models.txt" (
 
 :: Start Ollama Engine silently in the background
 echo Starting Ollama Engine...
-start "" /B "%~dp0ollama\ollama.exe" serve
+set "OLLAMA_ARGS=serve"
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$p=Start-Process -FilePath $env:OLLAMA_EXE -ArgumentList $env:OLLAMA_ARGS -PassThru; $p.Id"') do set "OLLAMA_PID=%%P"
+if not defined OLLAMA_PID (
+    echo ERROR: Failed to start Ollama.
+    pause
+    exit /b 1
+)
 
 :: Give it a few seconds to boot up
 timeout /t 3 >nul
 
 :: Find and launch AnythingLLM
 echo Starting AnythingLLM Interface...
-
-if exist "%~dp0anythingllm\AnythingLLM.exe" (
-    set "APP_PATH=%~dp0anythingllm\AnythingLLM.exe"
-    goto LaunchApp
-)
-
-echo.
-echo ERROR: AnythingLLM was not found in 'anythingllm' folder!
-echo.
-echo Directory Listing for Diagnostic:
-dir "%~dp0anythingllm"
-echo.
-echo Please run install.bat first to download and extract everything.
-echo.
-pause
-exit /b
-
-:LaunchApp
 :: CRITICAL: We MUST wipe Electron path caches for true portability!
 :: This fixes the "JavaScript error (ENOENT)" when moving USBs between PCs.
 if exist "%~dp0anythingllm_data\config.json" del /q "%~dp0anythingllm_data\config.json"
@@ -123,9 +122,16 @@ if exist "%~dp0anythingllm_data\GPUCache" rmdir /s /q "%~dp0anythingllm_data\GPU
 
 :: CRITICAL: We MUST pushd into the app directory for the portable app to find its own resources!
 pushd "%~dp0anythingllm"
-:: Pass --user-data-dir 
-start "" "AnythingLLM.exe" --user-data-dir="%~dp0anythingllm_data"
+:: Launch through PowerShell so shutdown can target only this process.
+set "APP_ARGS=--user-data-dir=""%~dp0anythingllm_data"""
+for /f "delims=" %%P in ('powershell -NoProfile -Command "$p=Start-Process -FilePath $env:APP_EXE -ArgumentList $env:APP_ARGS -WorkingDirectory $env:APP_DIR -PassThru; $p.Id"') do set "APP_PID=%%P"
 popd
+if not defined APP_PID (
+    echo ERROR: Failed to start AnythingLLM.
+    taskkill /F /T /PID %OLLAMA_PID% >nul 2>&1
+    pause
+    exit /b 1
+)
 
 :Running
 echo.
@@ -143,8 +149,8 @@ echo.
 pause
 
 :: Clean shutdown
-taskkill /F /IM "ollama.exe" >nul 2>&1
-taskkill /F /IM "AnythingLLM.exe" >nul 2>&1
+taskkill /F /T /PID %APP_PID% >nul 2>&1
+taskkill /F /T /PID %OLLAMA_PID% >nul 2>&1
 echo.
 echo AI Engine shut down. You may safely eject the USB.
 timeout /t 3 >nul

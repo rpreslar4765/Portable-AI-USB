@@ -162,8 +162,6 @@ echo ""
 echo "Shutting down..."
 kill "$ANYTHINGLLM_PID" 2>/dev/null || true
 kill "$OLLAMA_PID"       2>/dev/null || true
-pkill -f "AnythingLLM"   2>/dev/null || true
-pkill -f "ollama serve"  2>/dev/null || true
 
 echo "AI Engine shut down. You may safely eject the USB."
 sleep 2
