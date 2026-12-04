@@ -79,7 +79,7 @@ if [ ! -d "$USB_DIR/anythingllm_mac/AnythingLLM.app" ]; then
 
     echo "Extracting AnythingLLM to USB (please wait)..."
     # Mount the DMG silently and extract
-    MOUNT_DIR=$(hdiutil attach -nobrowse "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg" | awk -F '\t' 'NF > 1 {print $NF; exit}')
+    MOUNT_DIR=$(hdiutil attach -nobrowse "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg" | sed -n 's|^.*\(/Volumes/.*\)$|\1|p' | head -1)
     [ -n "$MOUNT_DIR" ] || { echo "Error: Could not mount the AnythingLLM disk image."; exit 1; }
     
     # Copy the app to the USB
