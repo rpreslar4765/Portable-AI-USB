@@ -6,12 +6,27 @@
 # Everything runs from the USB drive. Nothing is installed on the Mac.
 # ================================================================
 
+set -euo pipefail
+
 # Move to the USB drive directory where this script lives
 cd "$(dirname "$0")"
 
 USB_DIR=$(pwd)
 MAC_OLLAMA_DIR="$USB_DIR/ollama_mac"
 DATA_DIR="$USB_DIR/ollama/data"
+OLLAMA_PID=""
+MOUNT_DIR=""
+
+cleanup() {
+    if [ -n "$OLLAMA_PID" ]; then
+        kill "$OLLAMA_PID" 2>/dev/null || true
+        wait "$OLLAMA_PID" 2>/dev/null || true
+    fi
+    if [ -n "$MOUNT_DIR" ]; then
+        hdiutil detach "$MOUNT_DIR" >/dev/null 2>&1 || true
+    fi
+}
+trap cleanup EXIT
 
 echo "==================================================="
 echo "    Launching Portable AI Engine for Mac...      "
@@ -23,7 +38,7 @@ echo "==================================================="
 if [ ! -d "$MAC_OLLAMA_DIR/Ollama.app" ] && [ ! -f "$MAC_OLLAMA_DIR/ollama" ]; then
     echo "First time on Mac! Downloading the AI Engine..."
     mkdir -p "$MAC_OLLAMA_DIR"
-    curl -L --progress-bar "https://github.com/ollama/ollama/releases/latest/download/ollama-darwin.zip" -o "$MAC_OLLAMA_DIR/ollama-darwin.zip"
+    curl -fL --progress-bar "https://github.com/ollama/ollama/releases/latest/download/ollama-darwin.zip" -o "$MAC_OLLAMA_DIR/ollama-darwin.zip"
     echo "Extracting..."
     unzip -o -q "$MAC_OLLAMA_DIR/ollama-darwin.zip" -d "$MAC_OLLAMA_DIR/"
     rm "$MAC_OLLAMA_DIR/ollama-darwin.zip"
@@ -47,18 +62,32 @@ if [ ! -d "$USB_DIR/anythingllm_mac/AnythingLLM.app" ]; then
     echo "NO installation on the Mac! Everything stays on the drive."
     mkdir -p "$USB_DIR/anythingllm_mac"
     
-    # Download the DMG
-    curl -L --progress-bar "https://cdn.anythingllm.com/latest/AnythingLLMDesktop-Silicon.dmg" -o "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg"
-    
+    # Download the DMG for this Mac's processor architecture.
+    case "$(uname -m)" in
+        arm64)
+            ANYTHINGLLM_DMG_URL="https://cdn.anythingllm.com/latest/AnythingLLMDesktop-Silicon.dmg"
+            ;;
+        x86_64)
+            ANYTHINGLLM_DMG_URL="https://cdn.anythingllm.com/latest/AnythingLLMDesktop.dmg"
+            ;;
+        *)
+            echo "Error: Unsupported Mac processor architecture: $(uname -m)"
+            exit 1
+            ;;
+    esac
+    curl -fL --progress-bar "$ANYTHINGLLM_DMG_URL" -o "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg"
+
     echo "Extracting AnythingLLM to USB (please wait)..."
     # Mount the DMG silently and extract
-    MOUNT_DIR=$(hdiutil attach -nobrowse "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg" | grep -o '/Volumes/.*')
+    MOUNT_DIR=$(hdiutil attach -nobrowse "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg" | sed -n 's|^.*\(/Volumes/.*\)$|\1|p' | head -1)
+    [ -n "$MOUNT_DIR" ] || { echo "Error: Could not mount the AnythingLLM disk image."; exit 1; }
     
     # Copy the app to the USB
     cp -R "$MOUNT_DIR/AnythingLLM.app" "$USB_DIR/anythingllm_mac/"
     
     # Clean up
     hdiutil detach "$MOUNT_DIR"
+    MOUNT_DIR=""
     rm "$USB_DIR/anythingllm_mac/AnythingLLM_Installer.dmg"
     
     # Remove Apple quarantine so it runs from USB without being blocked
@@ -130,10 +159,15 @@ elif [ -f "$MAC_OLLAMA_DIR/ollama" ]; then
     "$MAC_OLLAMA_DIR/ollama" serve > /dev/null 2>&1 &
 else
     echo "Error: Could not find the Ollama binary on the USB drive!"
+    exit 1
 fi
 OLLAMA_PID=$!
 
 sleep 3
+if ! kill -0 "$OLLAMA_PID" 2>/dev/null; then
+    echo "Error: Ollama failed to start."
+    exit 1
+fi
 
 echo ""
 echo "==================================================="
@@ -156,15 +190,8 @@ echo "Starting AI Interface from USB..."
 
 # Launch AnythingLLM from USB
 echo "Opening AnythingLLM..."
-open -a "$USB_DIR/anythingllm_mac/AnythingLLM.app" --args --user-data-dir="$STORAGE_DIR"
+open -W -a "$USB_DIR/anythingllm_mac/AnythingLLM.app" --args --user-data-dir="$STORAGE_DIR"
 
 echo ""
-echo "Keep this terminal open while you chat!"
-echo "Press [ENTER] to shut down the AI safely."
-echo ""
-
-# Wait for user, then clean shutdown
-read -p "Hit [ENTER] to turn off the Engine..."
-kill $OLLAMA_PID 2>/dev/null
-killall AnythingLLM 2>/dev/null
+echo "AnythingLLM closed. Ollama will now shut down."
 echo "AI shut down. You may safely eject the USB."

@@ -94,25 +94,18 @@ By default, the installer configures Ollama with a 4K token limit for optimal pe
 - Double-click **`start-mac.command`** on the USB drive.
 - First time: It will automatically download the Mac engine (~2 min).
 - The AnythingLLM window will open automatically.
-- Press ENTER in the terminal to safely shut down.
+- Close the AnythingLLM window to shut down the engine safely.
 
 ### 🐧 On Linux
 
-1. Open a terminal on your USB drive.
-2. Run the launcher:
-   make it executable first:
-   ```bash
-   chmod +x start-linux.sh preflight-check.sh install.sh install-core.sh 
-   ```
-   ```bash
-   bash preflight-check.sh
-   ```
+1. Open a terminal at the root of your USB drive.
+2. Run `bash linux/preflight-check.sh`.
 
-3. The preflight script checks for everything and executes the install script.
-4. open **ANYTHING LLM** folder and open the appImage there
-4. **Switch between models**: Settings → LLM → select your model.
-5. Keep the terminal open while chatting.
-6. Press **Enter** in the terminal to safely shut down.
+3. The preflight script checks the drive and starts installation when approved.
+4. Run `bash start-linux.sh` to launch the portable app.
+5. **Switch between models**: Settings → LLM → select your model.
+6. Keep the terminal open while chatting.
+7. Press **Enter** in the terminal to safely shut down.
 
 ---
 

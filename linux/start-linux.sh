@@ -126,8 +126,10 @@ sleep 3   # give it time to bind
 # -------------------------------------------------------
 echo "Starting AnythingLLM Interface..."
 
-# AppImages need FUSE. If not available, try --appimage-extract-and-run
-if "$APPIMAGE" --appimage-help &>/dev/null 2>&1; then
+# AppImages need FUSE. Fall back to extraction when the runtime prerequisites are unavailable.
+if [[ -e /dev/fuse && -r /dev/fuse && -w /dev/fuse ]] \
+    && command -v ldconfig >/dev/null 2>&1 \
+    && ldconfig -p 2>/dev/null | grep -q 'libfuse\.so\.2'; then
     # Standard launch with user-data-dir pointing to USB
     "$APPIMAGE" \
         --user-data-dir="$STORAGE_DIR/anythingllm-desktop" \
@@ -162,8 +164,6 @@ echo ""
 echo "Shutting down..."
 kill "$ANYTHINGLLM_PID" 2>/dev/null || true
 kill "$OLLAMA_PID"       2>/dev/null || true
-pkill -f "AnythingLLM"   2>/dev/null || true
-pkill -f "ollama serve"  2>/dev/null || true
 
 echo "AI Engine shut down. You may safely eject the USB."
 sleep 2
